@@ -5,10 +5,8 @@ import type { FeatureState } from "@calcom/features/flags/config";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { trpc } from "@calcom/trpc/react";
 import { showToast } from "@calcom/ui/components/toast";
-import type { TFunction } from "i18next";
 import { useCallback, useMemo } from "react";
 
-type FeatureBlockingState = { orgState?: FeatureState };
 type TeamFeatureData = {
   featureId: string;
   globalEnabled: boolean;
@@ -38,36 +36,6 @@ function normalizeTeamFeatures(data: TeamFeatureData[] | undefined): NormalizedF
     globalEnabled: feature.globalEnabled,
     currentState: feature.teamState,
   }));
-}
-
-function buildBlockingStateMap(data: TeamFeatureData[] | undefined): Map<string, FeatureBlockingState> {
-  const map = new Map<string, FeatureBlockingState>();
-  for (const feature of data ?? []) {
-    map.set(feature.featureId, { orgState: feature.orgState });
-  }
-  return map;
-}
-
-function createTeamBlockedWarningFn(
-  blockingStateMap: Map<string, FeatureBlockingState>,
-  t: TFunction
-): (feature: NormalizedFeature) => string | null {
-  return (feature: NormalizedFeature): string | null => {
-    const blockingState = blockingStateMap.get(feature.slug);
-    if (blockingState?.orgState === "disabled") {
-      return t("feature_org_disabled");
-    }
-    return null;
-  };
-}
-
-function createTeamIsBlockedByHigherLevelFn(
-  blockingStateMap: Map<string, FeatureBlockingState>
-): (feature: NormalizedFeature) => boolean {
-  return (feature: NormalizedFeature): boolean => {
-    const blockingState = blockingStateMap.get(feature.slug);
-    return blockingState?.orgState === "disabled";
-  };
 }
 
 /**
@@ -103,14 +71,11 @@ export function useTeamFeatureOptIn(teamId: number): UseFeatureOptInResult {
     setAutoOptInMutationCallbacks
   );
 
-  const featureBlockingState = useMemo(() => buildBlockingStateMap(featuresQuery.data), [featuresQuery.data]);
-  const features = normalizeTeamFeatures(featuresQuery.data);
+  const features = useMemo(() => normalizeTeamFeatures(featuresQuery.data), [featuresQuery.data]);
   const setFeatureState = (slug: string, state: FeatureState): void =>
     setStateMutation.mutate({ teamId, slug, state });
   const setAutoOptIn = (checked: boolean): void =>
     setAutoOptInMutation.mutate({ teamId, autoOptIn: checked });
-  const getBlockedWarning = createTeamBlockedWarningFn(featureBlockingState, t);
-  const isBlockedByHigherLevel = createTeamIsBlockedByHigherLevelFn(featureBlockingState);
 
   return {
     features,
@@ -122,7 +87,5 @@ export function useTeamFeatureOptIn(teamId: number): UseFeatureOptInResult {
     isAutoOptInMutationPending: setAutoOptInMutation.isPending,
     toggleLabels: { enabled: t("enable"), disabled: t("disable"), inherit: t("let_users_decide") },
     autoOptInDescription: t("auto_opt_in_experimental_description_team"),
-    getBlockedWarning,
-    isBlockedByHigherLevel,
   };
 }

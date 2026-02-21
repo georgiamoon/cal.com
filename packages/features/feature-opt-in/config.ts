@@ -1,5 +1,5 @@
 import type { FeatureId } from "@calcom/features/flags/config";
-import type { OptInFeaturePolicy, OptInFeatureScope } from "./types";
+import type { OptInFeatureScope } from "./types";
 
 export type OptInFeatureDisplayLocation = "settings" | "banner";
 
@@ -17,7 +17,6 @@ export interface OptInFeatureConfig {
     width: number;
     height: number;
   };
-  policy: OptInFeaturePolicy;
   /** Scopes where this feature can be configured. Defaults to all scopes if not specified. */
   scope?: OptInFeatureScope[];
   /**
@@ -73,7 +72,6 @@ export const OPT_IN_FEATURES: OptInFeatureConfig[] = [
       width: 548,
       height: 348,
     },
-    policy: "permissive",
     displayLocations: ["banner", "settings"],
     scope: ["org", "team", "user"], // Optional: defaults to all scopes if not specified
     formbricks: {

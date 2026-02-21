@@ -12,14 +12,13 @@ import { ErrorWithCode } from "@calcom/lib/errors";
 import { prisma } from "@calcom/prisma";
 import { MembershipRole } from "@calcom/prisma/enums";
 import {
-  getOptInFeatureConfig,
   getOptInFeaturesForScope,
   isFeatureAllowedForScope,
   isOptInFeature,
 } from "../config";
 import { applyAutoOptIn } from "../lib/applyAutoOptIn";
 import { computeEffectiveStateAcrossTeams } from "../lib/computeEffectiveState";
-import type { OptInFeaturePolicy, OptInFeatureScope } from "../types";
+import type { OptInFeatureScope } from "../types";
 import type {
   EffectiveStateReason,
   FeatureOptInEligibilityResult,
@@ -66,13 +65,6 @@ type ListFeaturesForTeamResult = {
   orgState: FeatureState;
 };
 
-type FeatureOptInEligibilityStatus =
-  | "invalid_feature"
-  | "feature_disabled"
-  | "already_enabled"
-  | "blocked"
-  | "can_opt_in";
-
 function getOrgState(orgId: number | null, teamStatesById: Record<number, TeamFeaturesDto>): FeatureState {
   if (orgId !== null) {
     return teamFeatureToState(teamStatesById[orgId]);
@@ -117,13 +109,11 @@ export class FeatureOptInService implements IFeatureOptInService {
    *
    * Precedence rules:
    * 1. Global disabled → false (stop)
-   * 2. Org explicitly disabled → false (stop)
-   * 3. Org explicitly enabled → allowed at org level, continue to teams
-   * 4. Org inherits (or no org) → check teams
-   * 5. All teams explicitly disabled → false (stop)
-   * 6. At least one team enabled OR inherits → allowed at team level, continue to user
-   * 7. User explicitly disabled → false
-   * 8. User explicitly enabled OR inherits → true
+   * 2. User explicitly disabled → false (stop)
+   * 3. User, org, or any team explicitly enabled → true
+   * 4. No explicit enablement anywhere → false
+   *
+   * Org and team "disabled" states do NOT block lower levels.
    *
    * Auto-opt-in transformation:
    * - If autoOptInFeatures=true at a level AND state is "inherit", transform to "enabled"
@@ -201,16 +191,11 @@ export class FeatureOptInService implements IFeatureOptInService {
       userAutoOptIn,
     });
 
-    // Get the policy for this feature from the config
-    const featureConfig = getOptInFeatureConfig(featureId);
-    const policy: OptInFeaturePolicy = featureConfig?.policy ?? "permissive";
-
     const { enabled: effectiveEnabled, reason: effectiveReason } = computeEffectiveStateAcrossTeams({
       globalEnabled,
       orgState: effectiveOrgState,
       teamStates: effectiveTeamStates,
       userState: effectiveUserState,
-      policy,
     });
 
     return {
@@ -353,53 +338,6 @@ export class FeatureOptInService implements IFeatureOptInService {
 
     const userRoleContext = await this.getUserRoleContext(userId, orgId, teamIds);
 
-    const blockingReasons = [
-      "feature_org_disabled",
-      "feature_all_teams_disabled",
-      "feature_any_team_disabled",
-      "feature_user_only_not_allowed",
-    ];
-
-    if (blockingReasons.includes(featureState.effectiveReason)) {
-      return {
-        status: "blocked",
-        canOptIn: false,
-        userRoleContext,
-        blockingReason: featureState.effectiveReason,
-      };
-    }
-
-    // Simulate what would happen if user opts in
-    const featureConfig = getOptInFeatureConfig(featureId);
-    if (!featureConfig) {
-      return {
-        status: "blocked",
-        canOptIn: false,
-        userRoleContext,
-        blockingReason: "feature_config_not_found",
-      };
-    }
-    const policy: OptInFeaturePolicy = featureConfig.policy ?? "permissive";
-
-    const simulatedResult = computeEffectiveStateAcrossTeams({
-      globalEnabled: featureState.globalEnabled,
-      orgState: featureState.orgState,
-      teamStates: featureState.teamStates,
-      userState: "enabled",
-      policy,
-    });
-
-    // For strict policy features, user opt-in alone won't enable the feature if org/team hasn't explicitly enabled it.
-    // E.g., strict policy + org "inherit" + team "inherit" + user "enabled" → feature still not enabled.
-    if (!simulatedResult.enabled) {
-      return {
-        status: "blocked",
-        canOptIn: false,
-        userRoleContext,
-        blockingReason: simulatedResult.reason,
-      };
-    }
-
     return {
       status: "can_opt_in",
       canOptIn: true,
@@ -521,3 +459,10 @@ export class FeatureOptInService implements IFeatureOptInService {
 export type { FeatureOptInEligibilityStatus };
 export type { IFeatureOptInServiceDeps };
 export type { FeatureOptInEligibilityResult, UserRoleContext } from "./IFeatureOptInService";
+
+// Keep this export for backward compatibility with any direct imports
+type FeatureOptInEligibilityStatus =
+  | "invalid_feature"
+  | "feature_disabled"
+  | "already_enabled"
+  | "can_opt_in";

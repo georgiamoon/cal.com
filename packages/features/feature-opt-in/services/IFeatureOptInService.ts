@@ -32,12 +32,6 @@ export type FeatureOptInEligibilityResult =
       blockingReason: null;
     }
   | {
-      status: "blocked";
-      canOptIn: false;
-      userRoleContext: UserRoleContext;
-      blockingReason: string;
-    }
-  | {
       status: "can_opt_in";
       canOptIn: true;
       userRoleContext: UserRoleContext;

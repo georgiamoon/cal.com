@@ -1,19 +1,16 @@
 "use client";
 
-import type { EffectiveStateReason } from "@calcom/features/feature-opt-in/lib/computeEffectiveState";
 import type { NormalizedFeature, UseFeatureOptInResult } from "@calcom/features/feature-opt-in/types";
 import type { FeatureState } from "@calcom/features/flags/config";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
 import { trpc } from "@calcom/trpc/react";
 import { showToast } from "@calcom/ui/components/toast";
-import type { TFunction } from "i18next";
 import { useCallback, useMemo } from "react";
 
 type UserFeatureData = {
   featureId: string;
   globalEnabled: boolean;
   userState: FeatureState | undefined;
-  effectiveReason: EffectiveStateReason;
 };
 
 function useMutationCallbacks(onSuccessCallback: () => void): { onSuccess: () => void; onError: () => void } {
@@ -37,31 +34,7 @@ function normalizeUserFeatures(data: UserFeatureData[] | undefined): NormalizedF
     slug: feature.featureId,
     globalEnabled: feature.globalEnabled,
     currentState: feature.userState ?? "inherit",
-    effectiveReason: feature.effectiveReason,
   }));
-}
-
-const WARNING_REASONS: Set<string> = new Set([
-  "feature_org_disabled",
-  "feature_all_teams_disabled",
-  "feature_any_team_disabled",
-  "feature_no_explicit_enablement",
-  "feature_user_only_not_allowed",
-]);
-
-function createUserBlockedWarningFn(t: TFunction): (feature: NormalizedFeature) => string | null {
-  return (feature: NormalizedFeature): string | null => {
-    if (!feature.effectiveReason || !WARNING_REASONS.has(feature.effectiveReason)) return null;
-    return t(feature.effectiveReason);
-  };
-}
-
-function isUserBlockedByHigherLevel(feature: NormalizedFeature): boolean {
-  return (
-    feature.effectiveReason === "feature_org_disabled" ||
-    feature.effectiveReason === "feature_all_teams_disabled" ||
-    feature.effectiveReason === "feature_any_team_disabled"
-  );
 }
 
 /**
@@ -96,7 +69,6 @@ export function useUserFeatureOptIn(): UseFeatureOptInResult {
   const setFeatureState = (slug: string, state: FeatureState): void =>
     setStateMutation.mutate({ slug, state });
   const setAutoOptIn = (checked: boolean): void => setAutoOptInMutation.mutate({ autoOptIn: checked });
-  const getBlockedWarning = createUserBlockedWarningFn(t);
 
   return {
     features,
@@ -108,7 +80,5 @@ export function useUserFeatureOptIn(): UseFeatureOptInResult {
     isAutoOptInMutationPending: setAutoOptInMutation.isPending,
     toggleLabels: { enabled: t("feature_on"), disabled: t("feature_off"), inherit: t("use_default") },
     autoOptInDescription: t("auto_opt_in_experimental_description_personal"),
-    getBlockedWarning,
-    isBlockedByHigherLevel: isUserBlockedByHigherLevel,
   };
 }

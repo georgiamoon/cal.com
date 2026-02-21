@@ -19,35 +19,25 @@ vi.mock("../config", () => {
     {
       slug: "test-feature-1",
       i18n: { title: "test_feature_1_title", name: "test_feature_1", description: "test_feature_1_desc" },
-      policy: "permissive",
     },
     {
       slug: "test-feature-2",
       i18n: { title: "test_feature_2_title", name: "test_feature_2", description: "test_feature_2_desc" },
-      policy: "permissive",
     },
     {
       slug: "org-only-feature",
       i18n: { title: "org_only_title", name: "org_only", description: "org_only_desc" },
-      policy: "permissive",
       scope: ["org"],
     },
     {
       slug: "team-only-feature",
       i18n: { title: "team_only_title", name: "team_only", description: "team_only_desc" },
-      policy: "permissive",
       scope: ["team"],
     },
     {
       slug: "user-only-feature",
       i18n: { title: "user_only_title", name: "user_only", description: "user_only_desc" },
-      policy: "permissive",
       scope: ["user"],
-    },
-    {
-      slug: "strict-feature",
-      i18n: { title: "strict_feature_title", name: "strict_feature", description: "strict_feature_desc" },
-      policy: "strict",
     },
   ];
   return {
@@ -212,7 +202,6 @@ describe("FeatureOptInService", () => {
           "org-only-feature",
           "team-only-feature",
           "user-only-feature",
-          "strict-feature",
         ]
       );
     });
@@ -259,7 +248,6 @@ describe("FeatureOptInService", () => {
           "org-only-feature",
           "team-only-feature",
           "user-only-feature",
-          "strict-feature",
         ]
       );
     });
@@ -339,7 +327,6 @@ describe("FeatureOptInService", () => {
           "org-only-feature",
           "team-only-feature",
           "user-only-feature",
-          "strict-feature",
         ]
       );
     });
@@ -624,7 +611,7 @@ describe("FeatureOptInService", () => {
       });
     });
 
-    it("should return blocked when feature is blocked by org", async () => {
+    it("should return can_opt_in even when org has disabled the feature", async () => {
       mockFindAllByUserId.mockResolvedValue([
         { teamId: 100, role: "MEMBER", team: { id: 100, isOrganization: true, parentId: null } },
       ]);
@@ -639,14 +626,10 @@ describe("FeatureOptInService", () => {
         featureId: "test-feature-1",
       });
 
-      expect(result.status).toBe("blocked");
-      expect(result.canOptIn).toBe(false);
-      expect(result.blockingReason).toBe("feature_org_disabled");
-      expect(result.userRoleContext).toMatchObject({
-        orgId: 100,
-        adminTeamIds: [],
-        adminTeamNames: [],
-      });
+      // Org disabled no longer blocks - user can still opt in
+      expect(result.status).toBe("can_opt_in");
+      expect(result.canOptIn).toBe(true);
+      expect(result.blockingReason).toBeNull();
     });
 
     it("should return can_opt_in when user can opt in", async () => {
@@ -689,98 +672,6 @@ describe("FeatureOptInService", () => {
       expect(result.status).toBe("can_opt_in");
       expect(result.userRoleContext?.adminTeamIds).toEqual([1]);
       expect(result.userRoleContext?.adminTeamNames).toEqual([{ id: 1, name: "Team 1" }]);
-    });
-  });
-
-  describe("checkFeatureOptInEligibility - simulation logic", () => {
-    let mockMembershipRepository: { findAllByUserId: ReturnType<typeof vi.fn> };
-    let mockPermissionCheckService: { checkPermission: ReturnType<typeof vi.fn> };
-    let mockTeamRepository: { findOwnedTeamsByUserId: ReturnType<typeof vi.fn> };
-
-    beforeEach(() => {
-      mockMembershipRepository = {
-        findAllByUserId: vi.fn(),
-      };
-      mockPermissionCheckService = {
-        checkPermission: vi.fn(),
-      };
-      mockTeamRepository = {
-        findOwnedTeamsByUserId: vi.fn(),
-      };
-
-      vi.doMock("@calcom/features/membership/repositories/MembershipRepository", () => ({
-        MembershipRepository: class {
-          findAllByUserId(...args: unknown[]): unknown {
-            return mockMembershipRepository.findAllByUserId(...args);
-          }
-        },
-      }));
-      vi.doMock("@calcom/features/pbac/services/permission-check.service", () => ({
-        PermissionCheckService: vi.fn(() => mockPermissionCheckService),
-      }));
-      vi.doMock("@calcom/features/ee/teams/repositories/TeamRepository", () => ({
-        TeamRepository: vi.fn(() => mockTeamRepository),
-      }));
-    });
-
-    it("should return blocked when strict policy feature would not be enabled even after user opts in", async () => {
-      const { computeEffectiveStateAcrossTeams } = await import("../lib/computeEffectiveState");
-
-      const result = computeEffectiveStateAcrossTeams({
-        globalEnabled: true,
-        orgState: "inherit",
-        teamStates: ["inherit"],
-        userState: "enabled",
-        policy: "strict",
-      });
-
-      expect(result.enabled).toBe(false);
-      expect(result.reason).toBe("feature_user_only_not_allowed");
-    });
-
-    it("should return enabled when permissive policy feature would be enabled after user opts in", async () => {
-      const { computeEffectiveStateAcrossTeams } = await import("../lib/computeEffectiveState");
-
-      const result = computeEffectiveStateAcrossTeams({
-        globalEnabled: true,
-        orgState: "inherit",
-        teamStates: ["inherit"],
-        userState: "enabled",
-        policy: "permissive",
-      });
-
-      expect(result.enabled).toBe(true);
-      expect(result.reason).toBe("feature_enabled");
-    });
-
-    it("should return enabled when strict policy feature has org enablement and user opts in", async () => {
-      const { computeEffectiveStateAcrossTeams } = await import("../lib/computeEffectiveState");
-
-      const result = computeEffectiveStateAcrossTeams({
-        globalEnabled: true,
-        orgState: "enabled",
-        teamStates: ["inherit"],
-        userState: "enabled",
-        policy: "strict",
-      });
-
-      expect(result.enabled).toBe(true);
-      expect(result.reason).toBe("feature_enabled");
-    });
-
-    it("should return blocked when strict policy feature has any team disabled", async () => {
-      const { computeEffectiveStateAcrossTeams } = await import("../lib/computeEffectiveState");
-
-      const result = computeEffectiveStateAcrossTeams({
-        globalEnabled: true,
-        orgState: "enabled",
-        teamStates: ["disabled", "inherit"],
-        userState: "enabled",
-        policy: "strict",
-      });
-
-      expect(result.enabled).toBe(false);
-      expect(result.reason).toBe("feature_any_team_disabled");
     });
   });
 });

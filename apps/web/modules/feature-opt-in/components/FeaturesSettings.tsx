@@ -2,11 +2,10 @@
 
 import type { FeatureState } from "@calcom/features/flags/config";
 import { useLocale } from "@calcom/lib/hooks/useLocale";
-import classNames from "@calcom/ui/classNames";
 import { Alert } from "@calcom/ui/components/alert";
 import { SettingsToggle, ToggleGroup } from "@calcom/ui/components/form";
 import { SkeletonText } from "@calcom/ui/components/skeleton";
-import { CircleAlertIcon, CircleCheckIcon } from "@coss/ui/icons";
+import { CircleCheckIcon } from "@coss/ui/icons";
 import { Tooltip } from "@calcom/ui/components/tooltip";
 import type { ReactElement } from "react";
 import { useMemo } from "react";
@@ -57,8 +56,6 @@ function EmptyState({ message }: { message: string }): ReactElement {
 function FeatureItem({
   feature,
   toggleOptions,
-  getBlockedWarning,
-  isBlockedByHigherLevel,
   autoOptIn,
   setFeatureState,
   canEdit,
@@ -66,8 +63,6 @@ function FeatureItem({
 }: {
   feature: NormalizedFeature;
   toggleOptions: ToggleOption[];
-  getBlockedWarning: (feature: NormalizedFeature) => string | null;
-  isBlockedByHigherLevel: (feature: NormalizedFeature) => boolean;
   autoOptIn: boolean;
   setFeatureState: (slug: string, state: FeatureState) => void;
   canEdit: boolean;
@@ -75,20 +70,17 @@ function FeatureItem({
 }): ReactElement | null {
   const config = getOptInFeatureConfig(feature.slug);
 
-  const blockedWarning = getBlockedWarning(feature);
   const enabledViaAutoOptInFlag = isEnabledViaAutoOptIn(feature, autoOptIn);
-  const blockedByHigherLevel = isBlockedByHigherLevel(feature);
-  const isDisabled = blockedByHigherLevel || !canEdit;
 
   const finalToggleOptions = useMemo(() => {
-    if (!isDisabled) {
+    if (canEdit) {
       return toggleOptions;
     }
     return toggleOptions.map((option) => ({
       ...option,
       disabled: true,
     }));
-  }, [toggleOptions, isDisabled]);
+  }, [toggleOptions, canEdit]);
 
   if (!config) return null;
 
@@ -96,19 +88,8 @@ function FeatureItem({
     <div key={feature.slug}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h3
-            className={classNames(
-              "text-emphasis flex items-center text-sm font-medium",
-              blockedWarning && "text-subtle line-through"
-            )}>
+          <h3 className="text-emphasis flex items-center text-sm font-medium">
             {t(config.i18n.name)}
-            {blockedWarning && (
-              <Tooltip side="top" content={blockedWarning}>
-                <span>
-                  <CircleAlertIcon className="text-error ml-1 h-4 w-4" />
-                </span>
-              </Tooltip>
-            )}
             {enabledViaAutoOptInFlag && (
               <Tooltip side="top" content={t("enabled_via_auto_opt_in")}>
                 <span>
@@ -142,8 +123,6 @@ export function FeaturesSettings({ featureOptIn, canEdit = true }: FeaturesSetti
     isAutoOptInMutationPending,
     toggleLabels,
     autoOptInDescription,
-    getBlockedWarning,
-    isBlockedByHigherLevel,
   } = featureOptIn;
 
   if (isLoading) return <LoadingSkeleton />;
@@ -165,8 +144,6 @@ export function FeaturesSettings({ featureOptIn, canEdit = true }: FeaturesSetti
                 key={feature.slug}
                 feature={feature}
                 toggleOptions={toggleOptions}
-                getBlockedWarning={getBlockedWarning}
-                isBlockedByHigherLevel={isBlockedByHigherLevel}
                 autoOptIn={autoOptIn}
                 setFeatureState={setFeatureState}
                 canEdit={canEdit}
